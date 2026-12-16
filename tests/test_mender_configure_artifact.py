@@ -151,7 +151,7 @@ def test_rejects_invalid_json(h: Harness) -> None:
     assert h.calls() == []
 
 
-@pytest.mark.parametrize("drop", ["-c", "-t", "-k"])
+@pytest.mark.parametrize("drop", ["-c", "-t"])
 def test_missing_required_option(h: Harness, drop: str) -> None:
     cfg = h.config({"a": "b"})
     opts = {"-c": str(cfg), "-t": "dev", "-k": str(h.key)}
@@ -160,6 +160,33 @@ def test_missing_required_option(h: Harness, drop: str) -> None:
     r = h.run(*args)
     assert r.returncode == 2
     assert "Usage:" in r.stderr
+    assert h.calls() == []
+
+
+def test_unsigned_without_key(h: Harness) -> None:
+    cfg = h.config({"a": "b"})
+    r = h.run("-c", str(cfg), "-t", "dev", "-n", "cfg-u", "-o", "u.mender")
+    assert r.returncode == 0, r.stderr
+    assert "UNSIGNED" in r.stderr
+    (args,) = h.calls()
+    assert "-k" not in args
+    assert _value(args, "-T") == "mender-configure"
+    assert _value(args, "--provides") == "data-partition.mender-configure.version:cfg-u"
+    assert _value(args, "-o") == "u.mender"
+
+
+def test_signed_has_no_warning(h: Harness) -> None:
+    cfg = h.config({"a": "b"})
+    r = h.run("-c", str(cfg), "-t", "dev", "-k", str(h.key))
+    assert r.returncode == 0, r.stderr
+    assert "UNSIGNED" not in r.stderr
+
+
+def test_public_key_check_needs_private_key(h: Harness) -> None:
+    cfg = h.config({"a": "b"})
+    r = h.run("-c", str(cfg), "-t", "dev", "-K", "pub.pem")
+    assert r.returncode == 2
+    assert "-K needs -k" in r.stderr
     assert h.calls() == []
 
 
@@ -209,3 +236,15 @@ def test_real_mender_artifact(tmp_path: Path) -> None:
         capture_output=True, text=True,
     )
     assert wrong.returncode != 0
+
+    unsigned = tmp_path / "unsigned.mender"
+    r = subprocess.run(
+        ["sh", str(SCRIPT), "-c", str(cfg), "-t", "dev", "-n", "cfg-u",
+         "-o", str(unsigned)],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    read = subprocess.run(["mender-artifact", "read", str(unsigned)],
+                          capture_output=True, text=True, check=True).stdout
+    assert "Signature: no signature" in read
+    assert "data-partition.mender-configure.version: cfg-u" in read
