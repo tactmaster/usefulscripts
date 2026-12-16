@@ -242,3 +242,31 @@ that was typed or printed during the session. Treat it like the session
 itself before sharing it.
 
 Uses only the Python standard library.
+
+## mender-configure-artifact.sh
+
+The Mender Server builds Configure Artifacts unsigned, so a device with
+`ArtifactVerifyKey` or `ArtifactVerifyKeys` set rejects any configuration
+applied from the UI (`expecting signed artifact, but no signature file
+found`). This script builds the same Artifact, signed with your key. Upload
+it and deploy it like any other Artifact. Without `-k` it builds an unsigned
+one, like the server's, for example to deploy a configuration to a group as
+a normal release.
+
+```bash
+./mender/mender-configure-artifact.sh -c config.json -t raspberrypi4 -k private.key -K public.key
+```
+
+| Option | Effect |
+|---|---|
+| `-c <file>` | Configuration: a flat JSON object with string values, e.g. `{"timezone": "Europe/Oslo"}`. |
+| `-t <device type>` | Compatible device type. Repeat for several. |
+| `-k <file>` | Private signing key (RSA, ECDSA or ED25519 PEM). Without it the Artifact is unsigned, with a warning. |
+| `-n <name>` | Artifact name. Default: `configure-<UTC timestamp>`. |
+| `-o <file>` | Output file. Default: `<name>.mender`. |
+| `-K <file>` | Public key: check the signature after writing. Needs `-k`. |
+
+The Artifact replaces the whole device configuration, so include every key,
+not only the ones that change. The device reports the configuration back, so
+it still shows in the UI, as long as it stays within the server limits: 100
+keys, and keys and values of at most 4096 characters.
